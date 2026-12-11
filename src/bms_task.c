@@ -15,12 +15,12 @@
 #endif
 
 #define CELL_COUNT        4u
-#define CELL_STALE_MS     500u    /* нет свежих данных дольше этого -> fault */
-#define STARTUP_GRACE_MS  1000u   /* столько ждём первый кадр после старта */
-#define ALARM_REPEAT_MS   100u    /* повтор тревожного кадра, пока авария активна */
-#define HYST_MV           50u     /* гистерезис при снятии */
-#define GOOD_TO_CLEAR     3u      /* подряд хороших замеров для снятия */
-#define CNT_SAT           0xFFu   /* насыщение, чтобы uint8_t не завернулся в 0 */
+#define CELL_STALE_MS     500u
+#define STARTUP_GRACE_MS  1000u
+#define ALARM_REPEAT_MS   100u
+#define HYST_MV           50u
+#define GOOD_TO_CLEAR     3u
+#define CNT_SAT           0xFFu
 
 #define FAULT_UNDER  0x01u
 #define FAULT_OVER   0x02u
@@ -32,7 +32,7 @@
 typedef struct {
     uint16_t mv;
     uint32_t last_tick;
-    bool     valid;      /* хоть один кадр получен */
+    bool     valid;
     uint8_t  bad_cnt;
     uint8_t  good_cnt;
     uint8_t  reason;
@@ -84,7 +84,7 @@ void BMS_Task(void *pvParameters)
     last_alarm_tx   = task_start_tick;
 
     for (;;) {
-        /* Таймаут нужен, чтобы обслуживать stale и повтор тревоги даже при молчании шины. */
+        /* Таймаут нужен, чтобы обслуживать stale и повтор тревоги при молчании шины. */
         if (xQueueReceive(xCanQueue, &msg, pdMS_TO_TICKS(20)) == pdTRUE) {
             parse_cell_voltage(&msg);
         }
@@ -118,7 +118,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
         msg.dlc = (uint8_t)hdr.DLC;
 
         if (xQueueSendFromISR(xCanQueue, &msg, &woken) != pdTRUE) {
-            g_can_lost_frames++;   /* очередь переполнена, кадр потерян */
+            g_can_lost_frames++;
         }
     }
 
@@ -142,8 +142,8 @@ static void parse_cell_voltage(const CanMsg_t *msg)
     uint16_t v1 = (uint16_t)((uint16_t)msg->data[2] << 8) | msg->data[3];
     uint32_t now = xTaskGetTickCount();
 
-    cell_on_sample(base,        v0, now);
-    cell_on_sample(base + 1u,   v1, now);
+    cell_on_sample(base,      v0, now);
+    cell_on_sample(base + 1u, v1, now);
 }
 
 static void cell_on_sample(uint8_t i, uint16_t mv, uint32_t now)
@@ -152,14 +152,19 @@ static void cell_on_sample(uint8_t i, uint16_t mv, uint32_t now)
     c->mv        = mv;
     c->last_tick = now;
     c->valid     = true;
-    c->reason   &= (uint8_t)~FAULT_STALE;   /* свежие данные снимают stale */
+    c->reason   &= (uint8_t)~FAULT_STALE;
 
     if (mv < CELL_MIN_MV || mv > CELL_MAX_MV) {
         if (c->bad_cnt < CNT_SAT) c->bad_cnt++;
         c->good_cnt = 0;
+
+        /* ПРАВКА 1: не теряем причину, пока авария уже защёлкнута. */
+        uint8_t r = (mv < CELL_MIN_MV) ? FAULT_UNDER : FAULT_OVER;
         if (c->bad_cnt >= DEBOUNCE_CNT) {
             c->fault  = true;
-            c->reason = (mv < CELL_MIN_MV) ? FAULT_UNDER : FAULT_OVER;
+            c->reason = r;
+        } else if (c->fault) {
+            c->reason |= r;
         }
     } else {
         if (c->good_cnt < CNT_SAT) c->good_cnt++;
@@ -182,7 +187,11 @@ static void cells_check_stale(uint32_t now)
         if (expired) {
             c->fault   = true;
             c->reason |= FAULT_STALE;
-        } else if (c->reason == 0u && c->bad_cnt < DEBOUNCE_CNT) {
+        } else if (c->reason == 0u && c->bad_cnt == 0u &&
+                   c->mv >= CELL_MIN_MV && c->mv <= CELL_MAX_MV) {
+            /* ПРАВКА 2: снимаем stale-fault только если значение реально в диапазоне.
+               Было bad_cnt < DEBOUNCE_CNT, из-за чего при возврате шины с опасным
+               значением авария на пару кадров уходила в "снято". */
             c->fault = false;
         }
     }
@@ -204,7 +213,7 @@ static void alarm_output(uint32_t now)
     } else if (!any && alarm_active) {
         alarm_active = false;
         HAL_GPIO_WritePin(LED_ALARM_GPIO, LED_ALARM_PIN, GPIO_PIN_RESET);
-        send_status_frame();   /* кадр снятия аварии */
+        send_status_frame();
     } else if (any && (now - last_alarm_tx) >= pdMS_TO_TICKS(ALARM_REPEAT_MS)) {
         /* Повтор, чтобы потеря одного кадра не спрятала аварию. */
         send_status_frame();

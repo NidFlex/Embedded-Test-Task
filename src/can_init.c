@@ -47,7 +47,7 @@ void CAN1_Init(void)
     f.FilterFIFOAssignment = CAN_FILTER_FIFO0;
     f.FilterBank           = 0;
     f.SlaveStartFilterBank = CAN_SLAVE_START_BANK;
-    f.FilterActivation     = ENABLE;
+    f.FilterActivation     = DISABLE;
     HAL_CAN_ConfigFilter(&hcan1, &f);
 
     HAL_CAN_Start(&hcan1);
