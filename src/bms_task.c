@@ -1,7 +1,6 @@
 #include "bms_task.h"
 #include "can_init.h"
 
-// Определение пинов светодиода, если они не заданы в другом месте
 #ifndef LED_ALARM_GPIO
 #define LED_ALARM_GPIO GPIOC
 #endif
@@ -21,7 +20,6 @@ static void parse_cell_voltage(const CanMsg_t *msg);
 static void check_thresholds(void);
 static void send_alarm_message(void);
 
-// Функция инициализации, которую нужно вызвать перед запуском задач
 void BMS_Task_Init(void) {
     xCanQueue = xQueueCreate(10, sizeof(CanMsg_t));
 }

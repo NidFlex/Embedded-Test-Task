@@ -13,6 +13,18 @@
 
 ## Как запустить
 
-```bash
-python scripts/can_parser.py logs/sample_can_log.txt
-```
+    python scripts/can_parser.py logs/sample_can_log.txt
+
+## Важное примечание по интеграции
+
+Перед запуском задачи `BMS_Task` необходимо вызвать функцию инициализации очереди:
+
+    BMS_Task_Init();
+
+Также убедитесь, что макросы `LED_ALARM_GPIO` и `LED_ALARM_PIN` определены в вашем проекте или оставьте значения по умолчанию в `bms_task.c`.
+
+## Целевая платформа
+
+* STM32 (bxCAN / FDCAN)
+* FreeRTOS
+* ARM Cortex-M4
