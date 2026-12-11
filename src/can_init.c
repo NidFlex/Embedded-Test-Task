@@ -27,3 +27,17 @@ void CAN1_Init(void) {
     HAL_CAN_Start(&hcan1);
     HAL_CAN_ActivateNotification(&hcan1, CAN_IT_RX_FIFO0_MSG_PENDING);
 }
+
+void CAN2_Init(void) {
+    __HAL_RCC_CAN2_CLK_ENABLE();
+    
+    hcan2.Instance = CAN2;
+    hcan2.Init.Prescaler = 8;
+    hcan2.Init.Mode = CAN_MODE_NORMAL;
+    hcan2.Init.SyncJumpWidth = 1;
+    hcan2.Init.TimeSeg1 = CAN_BS1_13TQ;
+    hcan2.Init.TimeSeg2 = CAN_BS2_2TQ;
+    
+    HAL_CAN_Init(&hcan2);
+    HAL_CAN_Start(&hcan2);
+}
